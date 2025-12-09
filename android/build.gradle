@@ -1,0 +1,23 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// 🎯 البديل الصحيح والتقليدي لتحديد مسار البناء (buildDir)
+// هذا السطر يوجه مجلد البناء إلى مجلد 'build' خارج مجلد Android (في جذر المشروع)
+rootProject.buildDir = file('build')
+
+subprojects {
+    // هذا السطر يضبط مسار البناء لكل مشروع فرعي داخل buildDir الرئيسي
+    project.buildDir = new File(rootProject.buildDir, project.name)
+}
+
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.buildDir
+}

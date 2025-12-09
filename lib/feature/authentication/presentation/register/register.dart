@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:image_picker/image_picker.dart';
-
-import '../../../core/resourses/app_colors.dart';
-import '../../../core/resourses/widget/custom_elevated_buttom.dart';
-import '../../../core/resourses/widget/custom_text_button.dart';
-import '../../../core/resourses/widget/custom_text_form_field.dart';
-import '../../../core/resourses/widget/avatar_widget.dart';
-import '../../../core/routers.dart';
+import 'package:movie_app/core/UI_Utils.dart';
+import 'package:movie_app/feature/authentication/presentation/cubit/auth_cubit.dart';
+import '../../../../core/resourses/app_colors.dart';
+import '../../../../core/resourses/widget/custom_elevated_buttom.dart';
+import '../../../../core/resourses/widget/custom_text_button.dart';
+import '../../../../core/resourses/widget/custom_text_form_field.dart';
+import '../../../../core/routers.dart';
+import '../../data/data_sources/remote/auth_api_remote_data_source.dart';
+import '../../data/models/ResgisterRequest.dart';
 
 class Register extends StatefulWidget {
   const Register({super.key});
@@ -18,19 +20,28 @@ class Register extends StatefulWidget {
 }
 
 class _RegisterState extends State<Register> {
+  static const List<String> _defaultAvatars = [
+    'assets/avatars/gamer(1).png',
+    'assets/avatars/gamer(2).png',
+    'assets/avatars/gamer(3).png',
+  ];
+
+  final AuthApiRemoteDataSource _authApi = AuthApiRemoteDataSource();
+
   bool securePassword = true;
   bool secureConfirmPassword = true;
-  String? _selectedImagePath; // لتخزين صورة المستخدم
+
+  String? _selectedImagePath = _defaultAvatars.first;
 
   late TextEditingController _nameController;
   late TextEditingController _emailController;
   late TextEditingController _passwordController;
   late TextEditingController _confirmPasswordController;
   late TextEditingController _phoneController;
+  late TextEditingController _avaterIdController;
 
   GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
@@ -39,6 +50,7 @@ class _RegisterState extends State<Register> {
     _passwordController = TextEditingController();
     _confirmPasswordController = TextEditingController();
     _phoneController = TextEditingController();
+    _avaterIdController = TextEditingController();
     super.initState();
   }
 
@@ -49,6 +61,8 @@ class _RegisterState extends State<Register> {
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _phoneController.dispose();
+    _avaterIdController.dispose();
+
     super.dispose();
   }
 
@@ -87,38 +101,40 @@ class _RegisterState extends State<Register> {
                 ),
                 SizedBox(height: 40.h),
 
-                Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    AvatarWidget(
-                      size: 100,
-                      imageUrl: _selectedImagePath,
-                      userName: _nameController.text.isNotEmpty
-                          ? _nameController.text
-                          : null,
-                      backgroundColor: Colors.grey[800]!,
-                      textColor: Colors.white,
-                      hasNotification: false,
-                      onTap: _pickImage,
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: GestureDetector(
-                        onTap: _pickImage,
-                        child: CircleAvatar(
-                          radius: 18.r,
-                          backgroundColor: AppColors.yellow,
-                          child: Icon(
-                            Icons.camera_alt,
-                            size: 20.sp,
-                            color: AppColors.black,
+
+                SizedBox(
+                  height: 120.h,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: _defaultAvatars.sublist(0, 3).map((avatarPath) {
+                      final isSelected = _selectedImagePath == avatarPath;
+                      final radius = isSelected ? 50.r : 40.r;
+
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _selectedImagePath = avatarPath;
+                          });
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+
+                            border: isSelected
+                                ? Border.all(color: AppColors.yellow, width: 4.w)
+                                : null,
+                          ),
+                          child: CircleAvatar(
+                            radius: radius,
+                            backgroundImage: AssetImage(avatarPath),
+                            backgroundColor: Colors.grey[800],
                           ),
                         ),
-                      ),
-                    ),
-                  ],
+                      );
+                    }).toList(),
+                  ),
                 ),
+
                 SizedBox(height: 30.h),
 
                 Column(
@@ -189,7 +205,302 @@ class _RegisterState extends State<Register> {
                       prefixIcon: Icon(Icons.phone, color: AppColors.white),
                     ),
                     SizedBox(height: 40.h),
+                    
+                    BlocListener<AuthCubit,AuthState>(
+                       listener:(context,state){
+                         if(state is RegisterLoading){
+                           UIUtils.showLoading(context,isDismissible:false );
+                         }
+                         else if(state is RegisterError){
+                           UIUtils.showToastMessage(state.message,AppColors.red);
+                         }
+                         else if (state is RegisterSuccess){
+                           UIUtils.hideDialog(context);
+                           UIUtils.showToastMessage("Successfully Registration",AppColors.green);
+                           Navigator.pushReplacementNamed(context,AppRoutes.login);
+                         }
+                       } ,
+                      child: CustomElevatedButton(
+                        text: "Create Account",
+                        onPress:(){
+                          BlocProvider.of<AuthCubit>(context).register(RegisterRequest(name:_nameController.text,
+                              email:_emailController.text,
+                              password:_passwordController.text,
+                              confirmPassword:_confirmPasswordController.text,
+                              phone:_phoneController.text, avaterId:int.tryParse(_avaterIdController.text) ?? 1,
+                             ));
+                      
+                        },
+                      ),
+                    ),
+                    SizedBox(height: 24.h),
 
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          "Already Have Account?",
+                          style: TextStyle(
+                            color: AppColors.white,
+                            fontSize: 14.sp,
+                          ),
+                        ),
+                        CustomTextButton(
+                          text: "Login",
+                          onTap: () {
+                            Navigator.pushReplacementNamed(
+                                context, AppRoutes.login);
+                          },
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 40.h),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _onTogglePasswordIconClicked() {
+    setState(() => securePassword = !securePassword);
+  }
+
+  void _onToggleConfirmPasswordIconClicked() {
+    setState(() => secureConfirmPassword = !secureConfirmPassword);
+  }
+
+  String? _validateName(String? value) =>
+      (value == null || value.isEmpty) ? 'Please enter your name' : null;
+
+  String? _validateEmail(String? value) {
+    if (value == null || value.isEmpty) return 'Please enter your email';
+    if (!value.contains('@')) return 'Please enter a valid email';
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    if (value == null || value.isEmpty) return 'Please enter your password';
+    if (value.length < 6) return 'Password must be at least 6 characters';
+    return null;
+  }
+
+  String? _validateConfirmPassword(String? value) {
+    if (value == null || value.isEmpty) return 'Please confirm your password';
+    if (value != _passwordController.text) return 'Passwords do not match';
+    return null;
+  }
+
+  String? _validatePhone(String? value) {
+    if (value == null || value.isEmpty) return 'Please enter your phone number';
+    if (value.length < 10) return 'Please enter a valid phone number';
+    return null;
+  }
+}/*
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:movie_app/core/UI_Utils.dart';
+import 'package:movie_app/feature/models/user_model.dart';
+import 'package:movie_app/firebase/storage_service.dart';
+import '../../../../core/resourses/app_colors.dart';
+import '../../../../core/resourses/widget/custom_elevated_buttom.dart';
+import '../../../../core/resourses/widget/custom_text_button.dart';
+import '../../../../core/resourses/widget/custom_text_form_field.dart';
+import '../../../../core/routers.dart';
+
+
+
+class Register extends StatefulWidget {
+  const Register({super.key});
+  static const routeName = "/register";
+
+  @override
+  State<Register> createState() => _RegisterState();
+}
+
+class _RegisterState extends State<Register> {
+  static const List<String> _defaultAvatars = [
+    'assets/avatars/gamer(1).png',
+    'assets/avatars/gamer(2).png',
+    'assets/avatars/gamer(3).png',
+  ];
+
+  bool securePassword = true;
+  bool secureConfirmPassword = true;
+
+  String? _selectedImagePath = _defaultAvatars.first;
+
+  late TextEditingController _nameController;
+  late TextEditingController _emailController;
+  late TextEditingController _passwordController;
+  late TextEditingController _confirmPasswordController;
+  late TextEditingController _phoneController;
+
+  GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+
+  @override
+  void initState() {
+    _nameController = TextEditingController();
+    _emailController = TextEditingController();
+    _passwordController = TextEditingController();
+    _confirmPasswordController = TextEditingController();
+    _phoneController = TextEditingController();
+    super.initState();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.black,
+      resizeToAvoidBottomInset: true,
+      body: SingleChildScrollView(
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: 47.h,
+            left: 24.w,
+            right: 24.w,
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.arrow_back, color: AppColors.yellow),
+                  ),
+                ),
+                SizedBox(height: 20.h),
+                Text(
+                  "Register",
+                  style: TextStyle(
+                    fontSize: 32.sp,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.yellow,
+                  ),
+                ),
+                SizedBox(height: 40.h),
+
+
+                SizedBox(
+                  height: 120.h,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: _defaultAvatars.sublist(0, 3).map((avatarPath) {
+                      final isSelected = _selectedImagePath == avatarPath;
+                      final radius = isSelected ? 50.r : 40.r;
+
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _selectedImagePath = avatarPath;
+                          });
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+
+                            border: isSelected
+                                ? Border.all(color: AppColors.yellow, width: 4.w)
+                                : null,
+                          ),
+                          child: CircleAvatar(
+                            radius: radius,
+                            backgroundImage: AssetImage(avatarPath),
+                            backgroundColor: Colors.grey[800],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+
+                SizedBox(height: 30.h),
+
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CustomTextFormField(
+                      controller: _nameController,
+                      validator: _validateName,
+                      hintText: "Name",
+                      keyboardType: TextInputType.name,
+                      prefixIcon: Icon(Icons.person, color: AppColors.white),
+                      onChanged: (value) => setState(() {}),
+                    ),
+                    SizedBox(height: 16.h),
+
+                    CustomTextFormField(
+                      controller: _emailController,
+                      validator: _validateEmail,
+                      hintText: "Email",
+                      keyboardType: TextInputType.emailAddress,
+                      prefixIcon: Icon(Icons.email, color: AppColors.white),
+                    ),
+                    SizedBox(height: 16.h),
+
+                    CustomTextFormField(
+                      controller: _passwordController,
+                      validator: _validatePassword,
+                      isSecure: securePassword,
+                      hintText: "Password",
+                      keyboardType: TextInputType.visiblePassword,
+                      prefixIcon: Icon(Icons.lock, color: AppColors.white),
+                      suffixIcon: IconButton(
+                        onPressed: _onTogglePasswordIconClicked,
+                        icon: Icon(
+                          securePassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                          color: AppColors.white,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 16.h),
+
+                    CustomTextFormField(
+                      controller: _confirmPasswordController,
+                      validator: _validateConfirmPassword,
+                      isSecure: secureConfirmPassword,
+                      hintText: "Confirm Password",
+                      keyboardType: TextInputType.visiblePassword,
+                      prefixIcon: Icon(Icons.lock, color: AppColors.white),
+                      suffixIcon: IconButton(
+                        onPressed: _onToggleConfirmPasswordIconClicked,
+                        icon: Icon(
+                          secureConfirmPassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                          color: AppColors.white,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 16.h),
+
+                    CustomTextFormField(
+                      controller: _phoneController,
+                      validator: _validatePhone,
+                      hintText: "Phone Number",
+                      keyboardType: TextInputType.phone,
+                      prefixIcon: Icon(Icons.phone, color: AppColors.white),
+                    ),
+                    SizedBox(height: 40.h),
                     CustomElevatedButton(
                       text: "Create Account",
                       onPress: _register,
@@ -226,7 +537,6 @@ class _RegisterState extends State<Register> {
     );
   }
 
-  // دوال مساعدة
   void _onTogglePasswordIconClicked() {
     setState(() => securePassword = !securePassword);
   }
@@ -235,21 +545,38 @@ class _RegisterState extends State<Register> {
     setState(() => secureConfirmPassword = !secureConfirmPassword);
   }
 
-  void _register() {
+  void _register() async {
     if (_formKey.currentState?.validate() == true) {
-      Navigator.pushReplacementNamed(context, '/home');
+      try {
+        UIUtils.showLoading(context,isDismissible: false);
+        UserCredential userCredential= await FirebaseServices.register(RegisterRequest(email:_emailController.text,password: _passwordController.text ));
+
+        UserModel user = UserModel(
+          id: userCredential.user!.uid,
+          name: _nameController.text,
+          email: _emailController.text,
+          imageUrl: _selectedImagePath,
+        );
+
+        await FirebaseServices.addUserToFireStore(user);
+        UIUtils.hideDialog(context);
+        UIUtils.showToastMessage("Successfully Registration",Colors.green );
+        Navigator.pushReplacementNamed(context,AppRoutes.login);
+
+      }
+      on FirebaseException catch (exception) {
+        UIUtils.hideDialog(context);
+        UIUtils.showToastMessage(exception.code, Colors.red);
+      }
+      catch(exception){
+        UIUtils.hideDialog(context);
+        UIUtils.showToastMessage("Failed to register",Colors.red );
+
+      }
+
     }
   }
 
-  Future<void> _pickImage() async {
-    final XFile? pickedFile =
-    await _picker.pickImage(source: ImageSource.gallery);
-    if (pickedFile != null) {
-      setState(() {
-        _selectedImagePath = pickedFile.path;
-      });
-    }
-  }
 
   String? _validateName(String? value) =>
       (value == null || value.isEmpty) ? 'Please enter your name' : null;
@@ -277,301 +604,4 @@ class _RegisterState extends State<Register> {
     if (value.length < 10) return 'Please enter a valid phone number';
     return null;
   }
-}
-
-
-
-
-
-/*
-import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-
-import '../../../core/resourses/app_colors.dart';
-import '../../../core/resourses/app_images.dart';
-import '../../../core/resourses/widget/custom_elevated_buttom.dart';
-import '../../../core/resourses/widget/custom_text_button.dart';
-import '../../../core/resourses/widget/custom_text_form_field.dart';
-import '../../../core/routers.dart';
-
-class Register extends StatefulWidget {
-  const Register({super.key});
-  static const routeName = "/register";
-
-  @override
-  State<Register> createState() => _RegisterState();
-}
-
-class _RegisterState extends State<Register> {
-  bool securePassword = true;
-  bool secureConfirmPassword = true;
-
-  late TextEditingController _nameController;
-  late TextEditingController _emailController;
-  late TextEditingController _passwordController;
-  late TextEditingController _confirmPasswordController;
-  late TextEditingController _phoneController;
-
-  GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-
-  @override
-  void initState() {
-    _nameController = TextEditingController();
-    _emailController = TextEditingController();
-    _passwordController = TextEditingController();
-    _confirmPasswordController = TextEditingController();
-    _phoneController = TextEditingController();
-    super.initState();
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
-    _confirmPasswordController.dispose();
-    _phoneController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      resizeToAvoidBottomInset: true,
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: EdgeInsets.only(
-            top: 47.h,
-            left: 24.w,
-            right: 24.w,
-            bottom: MediaQuery.of(context).viewInsets.bottom,
-          ),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                    icon: Icon(Icons.arrow_back, color:AppColors.yellow),
-                  ),
-                ),
-                SizedBox(height: 20.h),
-               Text(
-                  "Register",
-                  style: TextStyle(
-                    fontSize: 32.sp,
-                    fontWeight: FontWeight.bold,
-                    color:AppColors.yellow,
-                  ),
-                ),
-                SizedBox(height: 40.h),
-
-                Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 50.r,
-                      backgroundColor: Colors.grey[800],
-                      child: Icon(
-                        Icons.person,
-                        size: 50.sp,
-                        color: Colors.grey,
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: CircleAvatar(
-                        radius: 15.r,
-                        backgroundColor: Colors.red,
-                        child: Icon(
-                          Icons.edit,
-                          size: 15.sp,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 30.h),
-
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CustomTextFormField(
-                      controller: _nameController,
-                      validator: _validateName,
-                      hintText: "Name",
-                      keyboardType: TextInputType.name,
-                      prefixIcon: Icon(Icons.person, color:AppColors.white),
-                    ),
-                    SizedBox(height: 16.h),
-
-                    CustomTextFormField(
-                      controller: _emailController,
-                      validator: _validateEmail,
-                      hintText: "Email",
-                      keyboardType: TextInputType.emailAddress,
-                      prefixIcon: Icon(Icons.email, color:AppColors.white),
-                    ),
-                    SizedBox(height: 16.h),
-
-                    CustomTextFormField(
-                      controller: _passwordController,
-                      validator: _validatePassword,
-                      isSecure: securePassword,
-                      hintText: "Password",
-                      keyboardType: TextInputType.visiblePassword,
-                      prefixIcon: Icon(Icons.lock, color:AppColors.white),
-                      suffixIcon: IconButton(
-                        onPressed: _onTogglePasswordIconClicked,
-                        icon: Icon(
-                          securePassword ? Icons.visibility_off : Icons.visibility,
-                          color:AppColors.white,
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: 16.h),
-
-
-                    CustomTextFormField(
-                      controller: _confirmPasswordController,
-                      validator: _validateConfirmPassword,
-                      isSecure: secureConfirmPassword,
-                      hintText: "Confirm Password",
-                      keyboardType: TextInputType.visiblePassword,
-                      prefixIcon: Icon(Icons.lock, color: AppColors.white),
-                      suffixIcon: IconButton(
-                        onPressed: _onToggleConfirmPasswordIconClicked,
-                        icon: Icon(
-                          secureConfirmPassword ? Icons.visibility_off : Icons.visibility,
-                          color: AppColors.white,
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: 16.h),
-
-
-                    CustomTextFormField(
-                      controller: _phoneController,
-                      validator: _validatePhone,
-                       hintText: "Phone Number",
-                      keyboardType: TextInputType.phone,
-                      prefixIcon: Icon(Icons.phone, color: AppColors.white),
-                    ),
-                    SizedBox(height: 40.h),
-
-
-                    CustomElevatedButton(
-                      text: "Create Account",
-                      onPress: _register,
-                    ),
-                    SizedBox(height: 24.h),
-
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          "Already Have Account?",
-                          style: TextStyle(
-                            color:AppColors.white,
-                            fontSize: 14.sp,
-                          ),
-                        ),
-                        CustomTextButton(
-                          text: "Login",
-                          onTap: () {
-                            Navigator.pushReplacementNamed(
-                                context, AppRoutes.login
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 40.h),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _onTogglePasswordIconClicked() {
-    setState(() {
-      securePassword = !securePassword;
-    });
-  }
-
-  void _onToggleConfirmPasswordIconClicked() {
-    setState(() {
-      secureConfirmPassword = !secureConfirmPassword;
-    });
-  }
-
-  void _register() {
-    if (_formKey.currentState?.validate() == true) {
-      Navigator.pushReplacementNamed(context, '/home');
-    }
-  }
-
-  String? _validateName(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your name';
-    }
-    return null;
-  }
-
-  String? _validateEmail(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your email';
-    }
-    if (!value.contains('@')) {
-      return 'Please enter a valid email';
-    }
-    return null;
-  }
-
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your password';
-    }
-    if (value.length < 6) {
-      return 'Password must be at least 6 characters';
-    }
-    return null;
-  }
-
-  String? _validateConfirmPassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please confirm your password';
-    }
-    if (value != _passwordController.text) {
-      return 'Passwords do not match';
-    }
-    return null;
-  }
-
-  String? _validatePhone(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your phone number';
-    }
-    if (value.length < 10) {
-      return 'Please enter a valid phone number';
-    }
-    return null;
-  }
-  void _createAccount() async {
-    
-    if (_formKey.currentState?.validate() == false) return;
-
-}
-}
-*/
+}*/

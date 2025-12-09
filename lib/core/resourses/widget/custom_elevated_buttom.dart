@@ -7,6 +7,7 @@ class CustomElevatedButton extends StatelessWidget {
   final VoidCallback onPress;
   final Color backgroundColor;
   final Color textColor;
+  final TextStyle? textStyle; // 💡 تم تعريف الخاصية هنا بشكل صحيح
 
   const CustomElevatedButton({
     super.key,
@@ -14,6 +15,7 @@ class CustomElevatedButton extends StatelessWidget {
     required this.onPress,
     this.backgroundColor = AppColors.yellow,
     this.textColor = Colors.black,
+    this.textStyle,
   });
 
   @override
@@ -31,7 +33,8 @@ class CustomElevatedButton extends StatelessWidget {
         ),
         child: Text(
           text,
-          style: TextStyle(
+          // 💡 يتم استخدام النمط الممرر، أو النمط الافتراضي إذا لم يتم تمرير شيء
+          style: textStyle ?? TextStyle(
             fontSize: 18.sp,
             fontWeight: FontWeight.bold,
             color: textColor,
